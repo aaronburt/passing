@@ -31,18 +31,49 @@ jobs:
         working-directory: shopdata
         run: go test ./...
 
-      - name: Download the UK map
+      # Geofabrik publishes a checksum beside the map. It is tiny, so ask for that
+      # first and only download the 2 GB map if we don't already have that version.
+      - name: Check for a new map
+        id: map
         run: |
           base=https://download.geofabrik.de/europe
           for url in "$base/united-kingdom-latest.osm.pbf" "$base/united-kingdom/united-kingdom-latest.osm.pbf"; do
             if curl -fsSL --retry 3 "$url.md5" -o uk.md5; then
-              curl -fSL --retry 3 --retry-delay 30 "$url" -o uk.osm.pbf
-              echo "$(cut -d' ' -f1 uk.md5)  uk.osm.pbf" | md5sum -c -
+              md5=$(cut -d' ' -f1 uk.md5)
+              [[ $md5 =~ ^[0-9a-f]{32}$ ]] || { echo "::error::Unexpected checksum file"; exit 1; }
+              echo "url=$url" >> "$GITHUB_OUTPUT"
+              echo "md5=$md5" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           done
           echo "::error::UK extract not found on Geofabrik"
           exit 1
+
+      - name: Restore cached map
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: uk.osm.pbf
+          key: uk-map-${{ steps.map.outputs.md5 }}
+
+      - name: Download the UK map
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          URL: ${{ steps.map.outputs.url }}
+        run: curl -fSL --retry 3 --retry-delay 30 "$URL" -o uk.osm.pbf
+
+      - name: Verify the map
+        env:
+          MD5: ${{ steps.map.outputs.md5 }}
+        run: echo "$MD5  uk.osm.pbf" | md5sum -c -
+
+      # Saved before the build, so a failed build doesn't cost another download.
+      - name: Cache the map
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: uk.osm.pbf
+          key: uk-map-${{ steps.map.outputs.md5 }}
 
       # Fails, and leaves the published data alone, if the result looks wrong.
       - name: Build tiles
