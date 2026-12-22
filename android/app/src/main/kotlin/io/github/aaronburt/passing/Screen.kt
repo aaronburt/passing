@@ -30,9 +30,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -41,10 +43,10 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDefaults
@@ -60,11 +62,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -187,14 +196,13 @@ private fun BottomBar(page: Page, go: (Page?) -> Unit) {
 @Composable
 private fun Lists(model: ListsViewModel) {
     LazyColumn(
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 88.dp),
+        contentPadding = PaddingValues(start = 12.dp, top = 16.dp, end = 12.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item {
-            Column(Modifier.padding(start = 8.dp, top = 32.dp, bottom = 8.dp)) {
-                Text("Your lists", fontSize = 32.sp)
-                val note = model.problem ?: "Add a list to get started".takeIf { model.lists.isEmpty() }
-                if (note != null) Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val note = model.problem ?: "Add a list to get started".takeIf { model.lists.isEmpty() }
+        if (note != null) {
+            item {
+                Text(note, Modifier.padding(horizontal = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item { PermissionCard(model) }
@@ -336,6 +344,8 @@ private fun ListCard(model: ListsViewModel, list: ShoppingList) {
 @Composable
 private fun ListItems(model: ListsViewModel, list: ShoppingList) {
     var text by rememberSaveable(list.brand) { mutableStateOf("") }
+    var writing by rememberSaveable(list.brand) { mutableStateOf(false) }
+    var deleting by rememberSaveable(list.brand) { mutableStateOf(false) }
     val add = {
         model.add(list.brand, text)
         text = ""
@@ -378,21 +388,94 @@ private fun ListItems(model: ListsViewModel, list: ShoppingList) {
                 }
                 HorizontalDivider()
             }
-            Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    modifier = Modifier.weight(1f).padding(end = 6.dp),
-                    placeholder = { Text("Add something") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { add() }),
+            if (writing) {
+                NewItem(
+                    list.name,
+                    text,
+                    onChange = { text = it },
+                    // Done on an empty row means you've finished.
+                    onDone = { if (text.isBlank()) writing = false else add() },
+                    onLeave = { if (text.isBlank()) writing = false },
                 )
-                Button(onClick = add) { Text("Add") }
+                HorizontalDivider()
             }
-            TextButton(onClick = { model.delete(list.brand) }, Modifier.padding(start = 4.dp)) {
-                Text("Delete list")
+            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = {
+                        add()
+                        writing = true
+                    },
+                ) {
+                    Icon(painterResource(R.drawable.ic_add), contentDescription = null, Modifier.size(20.dp))
+                    Text("Add", Modifier.padding(start = 12.dp), fontSize = 16.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = { deleting = true },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                ) { Text("Delete list") }
             }
         }
+    }
+    if (deleting) {
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text("Delete ${list.name} list?") },
+            text = { Text("You can get it back from Recently deleted for 24 hours.") },
+            dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        deleting = false
+                        model.delete(list.brand)
+                    },
+                ) { Text("Delete list") }
+            },
+        )
+    }
+}
+
+/** An empty row to type the next thing into, lined up with the ones above. */
+@Composable
+private fun NewItem(
+    listName: String,
+    text: String,
+    onChange: (String) -> Unit,
+    onDone: () -> Unit,
+    onLeave: () -> Unit,
+) {
+    val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Row(
+        Modifier.padding(start = 14.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = false, onCheckedChange = null, enabled = false)
+        BasicTextField(
+            value = text,
+            onValueChange = onChange,
+            modifier = Modifier.weight(1f)
+                .focusRequester(focus)
+                .onFocusChanged {
+                    if (focused && !it.isFocused) onLeave()
+                    focused = it.isFocused
+                }
+                .semantics { contentDescription = "Add something to $listName" }
+                .padding(start = 14.dp, top = 14.dp, bottom = 14.dp),
+            textStyle = LocalTextStyle.current.copy(
+                fontSize = 18.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+            ),
+            singleLine = true,
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Sentences,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { onDone() }),
+        )
     }
 }
