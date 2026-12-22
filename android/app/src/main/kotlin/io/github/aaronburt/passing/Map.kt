@@ -165,6 +165,17 @@ fun MapBackdrop(
                             val (x, y) = key.split('/').drop(1).map { it.toInt() }
                             drawSquare(image, (x - left) * square, (y - above) * square, square, filter)
                         }
+                    }
+                    // Under the glass there's no more map to download, only this part again, mirrored.
+                    val length = area.height.toFloat()
+                    val whole = obtainGraphicsLayer()
+                    whole.record(this, layoutDirection, IntSize(area.width, area.height * 3)) {
+                        translate(top = length) {
+                            scale(1f, -1f, Offset(0f, length / 2)) { drawLayer(map) }
+                        }
+                        translate(top = length * 2) { drawLayer(map) }
+                        // Last, and only once: there's one of you, and one of each shop.
+                        drawLayer(map)
                         if (here != null) {
                             val metres = metresPerSquare(here.latitude, MAP_ZOOM)
                             val radius = (NEAR_METRES / metres * square).toFloat()
@@ -178,16 +189,6 @@ fun MapBackdrop(
                                 drawPin(label, at.copy(y = at.y - lift), colors.primary, colors.onPrimary)
                             }
                         }
-                    }
-                    // Under the glass there's no more map to download, only this part again, mirrored.
-                    val length = area.height.toFloat()
-                    val whole = obtainGraphicsLayer()
-                    whole.record(this, layoutDirection, IntSize(area.width, area.height * 3)) {
-                        drawLayer(map)
-                        translate(top = length) {
-                            scale(1f, -1f, Offset(0f, length / 2)) { drawLayer(map) }
-                        }
-                        translate(top = length * 2) { drawLayer(map) }
                     }
                     val glass = obtainGraphicsLayer()
                     glass.record(this, layoutDirection, IntSize(area.width, area.height * 3)) { drawLayer(whole) }
