@@ -4,6 +4,7 @@ import math
 import os
 import re
 import subprocess
+import sys
 import base64
 import threading
 import time
@@ -162,6 +163,7 @@ time.sleep(5)
 restart()
 find("You're here", 40)
 shot("07-near")
+time.sleep(45)  # geofences take a while
 adb("shell", "cmd", "statusbar", "expand-notifications")
 shot("08-notification")
 adb("shell", "cmd", "statusbar", "collapse")
@@ -213,7 +215,7 @@ print("PROBLEMS", problems)
 print(crash[-6000:])
 
 # Small copies in the log, for looking at without downloading the artifact.
-subprocess.run(["pip", "install", "-q", "pillow"], check=True)
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"], check=True)
 import io
 from PIL import Image
 
