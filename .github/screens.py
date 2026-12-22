@@ -161,7 +161,10 @@ shot("06-removed")
 stand_at(shop["lat"], shop["lon"])
 time.sleep(5)
 restart()
-find("You're here", 40)
+for _ in range(3):
+    if find("You're here", 20) is not None:
+        break
+    restart()
 shot("07-near")
 time.sleep(45)  # geofences take a while
 adb("shell", "cmd", "statusbar", "expand-notifications")
@@ -217,6 +220,9 @@ print(crash[-6000:])
 # Small copies in the log, for looking at without downloading the artifact.
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"], check=True)
 import io
+import site
+
+sys.path.append(site.getusersitepackages())
 from PIL import Image
 
 for name in sorted(os.listdir("screens")):
