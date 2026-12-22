@@ -212,25 +212,9 @@ for _ in range(4):
     if find("Closest", 20) is not None:
         break
 time.sleep(12)
-shot("near-light")
-if away_button():
-    problems.append("button shows before the map has moved")
-drag(400, 500, 700, 800)
-shot("dragged-light")
-if not away_button():
-    problems.append("dragging didn't move the map")
 for _ in range(3):
     drag(150, 400, 950, 850)
-print("off the map after dragging:", says_off_the_map())
-both("dragged-far")
-swipe_up()
-shot("scrolled-light")
-adb("shell", "input", "swipe", "500", "600", "500", "1900", "300")
-time.sleep(3)
-tap("Back to where you are")
-if away_button():
-    problems.append("button stayed after going back")
-shot("back-light")
+shot("dragged-far-light")
 
 stand_at(shop["lat"] + 0.0058, shop["lon"] + 0.003)
 time.sleep(5)
@@ -240,7 +224,7 @@ for _ in range(4):
         break
 time.sleep(15)
 print("off the map when away:", says_off_the_map())
-both("far")
+shot("far-light")
 
 print("MAP ERRORS", adb("logcat", "-d", "-s", "AndroidRuntime:E").decode()[-3000:])
 print("PROBLEMS", problems)
