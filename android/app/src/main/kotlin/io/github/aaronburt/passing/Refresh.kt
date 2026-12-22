@@ -11,6 +11,7 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import java.io.File
+import java.io.IOException
 
 data class Refreshed(val distances: Map<String, Double>, val complete: Boolean)
 
@@ -19,17 +20,31 @@ private val lock = Any()
 /** Loads the shops around a position and points the geofences at the ones on a list. */
 fun refresh(context: Context, lat: Double, lon: Double): Refreshed = synchronized(lock) {
     val wanted = ListStore.load(context).map { it.brand }.toSet()
+    // Settings shows how far each of your own shops is, with a list or without.
+    val yours = MyShopStore.load(context).map { it.toShop() }
     if (wanted.isEmpty()) {
         if (context.hasBackgroundLocation()) Geofences.clear(context)
-        return@synchronized Refreshed(emptyMap(), true)
+        return@synchronized Refreshed(nearestByBrand(yours, lat, lon), true)
     }
-    val data = ShopData(File(context.filesDir, "shops")).around(lat, lon)
-    val shops = data.shops.filter { it.brand in wanted }
+    val mine = yours.filter { it.brand in wanted }
+    // Your own shops need no download.
+    val data = if (wanted.all { it.startsWith(MY_SHOP) }) {
+        Shops(emptyList(), true)
+    } else {
+        try {
+            ShopData(File(context.filesDir, "shops")).around(lat, lon)
+        } catch (e: IOException) {
+            if (mine.isEmpty()) throw e
+            // Still say how far your own shops are, and leave the working geofences alone.
+            return@synchronized Refreshed(nearestByBrand(yours, lat, lon), false)
+        }
+    }
+    val shops = data.shops.filter { it.brand in wanted } + mine
     // Android refuses geofences without "Allow all the time".
     if (context.hasBackgroundLocation()) {
         Geofences.replace(context, lat, lon, planFences(shops, lat, lon))
     }
-    Refreshed(nearestByBrand(shops, lat, lon), data.complete)
+    Refreshed(nearestByBrand(shops + yours, lat, lon), data.complete)
 }
 
 /** The same job in the background: after you've moved, or the phone restarted. */

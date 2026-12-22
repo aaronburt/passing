@@ -37,11 +37,26 @@ Needs `osmium-tool` and Go.
 
 ## The app
 
-Android 11 or newer. Each push that touches `android/` builds an APK: open the run under
-**Actions > Build Android app** and download `passing.apk`.
+Android 11 or newer. Lists, shops of your own and settings stay on the phone, apart from
+Android's own backup.
 
-These are debug builds, each signed with a fresh key, so uninstall the old one before
-installing a newer one. That also clears your lists.
+Each push to `main` that touches `android/` publishes a signed APK under
+[Releases](https://github.com/aaronburt/passing/releases), and **Settings > Check for update**
+in the app finds it. Pull requests build a debug APK you can download from the run.
+
+### Signing key
+
+Releases need a key, made once. Keep the file and password safe: an update only installs over
+the old app if it is signed with the same key.
+
+    keytool -genkeypair -keystore passing.jks -storetype PKCS12 -alias passing -keyalg RSA -keysize 4096 -validity 10000 -dname CN=Passing
+
+Turn it into text, with `base64 -w0 passing.jks`, or in PowerShell
+`[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\passing.jks")) | Set-Clipboard`.
+Under **Settings > Secrets and variables > Actions**, add it as `SIGNING_KEY` and the password
+as `SIGNING_PASSWORD`. Then run **Build Android app** on `main`, or push a change.
+
+A debug build can't be updated to a release. Uninstall it first, which clears its lists.
 
 Google Play Services is used only for geofencing (`Geofences.kt`).
 

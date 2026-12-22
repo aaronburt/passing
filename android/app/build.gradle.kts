@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Releases are numbered by the workflow run and signed with the repository's key. Without
+// either, as when building yourself, you get version 0.1 and an unsigned release.
+val build = System.getenv("VERSION_CODE")?.toInt() ?: 1
+val keystore: String? = System.getenv("SIGNING_STORE_FILE")
+
 android {
     namespace = "io.github.aaronburt.passing"
     compileSdk {
@@ -12,8 +17,21 @@ android {
         applicationId = "io.github.aaronburt.passing"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = build
+        versionName = "0.$build"
+    }
+    if (keystore != null) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("SIGNING_PASSWORD")
+                keyAlias = "passing"
+                keyPassword = System.getenv("SIGNING_PASSWORD")
+            }
+        }
+        buildTypes {
+            getByName("release") { signingConfig = signingConfigs.getByName("release") }
+        }
     }
     buildFeatures { compose = true }
     compileOptions {
