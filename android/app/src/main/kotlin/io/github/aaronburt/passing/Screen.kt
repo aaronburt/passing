@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -46,6 +47,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -110,7 +112,13 @@ fun Screen(model: ListsViewModel) {
             model.undo?.let { undo ->
                 Snackbar(
                     modifier = Modifier.padding(12.dp),
-                    action = { TextButton(onClick = { model.restore(undo.id) }) { Text("Undo") } },
+                    action = {
+                        TextButton(
+                            onClick = { model.restore(undo.id) },
+                            // A plain text button's colour is unreadable on the dark bar.
+                            colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor),
+                        ) { Text("Undo") }
+                    },
                 ) { Text(undo.text) }
             }
         },
