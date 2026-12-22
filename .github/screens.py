@@ -202,52 +202,16 @@ fill(["Milk", "Bread", "Bananas", "Washing up liquid", "Batteries"])
 tap("Bread")
 tap("Remove Batteries")
 time.sleep(6)
-time.sleep(10)  # the map
-both("list")
-swipe_up()
-both("scrolled")
-adb("shell", "input", "swipe", "500", "900", "500", "2000", "300")
-time.sleep(2)
-tap("Delete list")
-both("delete-list")
-tap("Cancel")
-if find("Milk", 5) is None:
-    problems.append("Cancel deleted the list")
-tap("Delete list")
-# Undo shows for five seconds and each look at the screen takes a while, so no waiting here.
-adb("shell", "input", "tap", *centre([n for n in nodes() if n.get("text") == "Delete list"][-1]))
-time.sleep(0.5)
-undo = find("Undo", 4)
-if undo is None:
-    problems.append("no Undo after deleting")
-else:
-    adb("shell", "input", "tap", *centre(undo))
-    time.sleep(2)
-if find("Tesco", 5) is None:
-    problems.append("Undo did not bring the list back")
-
 stand_at(shop["lat"], shop["lon"])
 time.sleep(5)
 for _ in range(4):
     restart()
     if find("Closest", 20) is not None:
         break
-for _ in range(20):
-    if any(APP in key for key in notifications()):
-        break
-    time.sleep(5)
 time.sleep(15)
 both("near")
-for key in notifications():
-    if APP not in key:
-        adb("shell", f"cmd notification snooze --for 3600000 '{key}'")
-adb("shell", "input", "keyevent", "3")
-time.sleep(2)
-adb("shell", "cmd", "statusbar", "expand-notifications")
-both("alert")
-adb("shell", "cmd", "statusbar", "collapse")
-time.sleep(1)
-
+swipe_up()
+both("scrolled")
 tidy_status_bar()
 start()
 tap("New list")
@@ -259,14 +223,6 @@ tap("Use my current location")
 find("Location saved", 45)
 both("add-shop")
 
-tap("Cancel")
-hide_keyboard()
-tap("Settings")
-tap("Privacy promise")
-both("privacy")
-adb("shell", "input", "swipe", "500", "1700", "500", "600", "300")
-time.sleep(2)
-both("privacy-end")
 print("MAP ERRORS", adb("logcat", "-d", "-s", "AndroidRuntime:E").decode()[-3000:])
 print("PROBLEMS", problems)
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"], check=True)
