@@ -167,6 +167,7 @@ def notifications():
 
 
 def fill(things):
+    time.sleep(8)  # the lists reorder once distances arrive
     if tap("Add"):
         for thing in things:
             type_text(thing)
@@ -176,6 +177,8 @@ def fill(things):
         adb("shell", "input", "keyevent", "66")  # done on an empty row closes it
         time.sleep(2)
         hide_keyboard()
+        if find(things[-1], 5) is None:
+            problems.append(f"{things[-1]} wasn't added")
 
 
 threading.Thread(target=feed, daemon=True).start()
@@ -206,10 +209,15 @@ tap("Cancel")
 if find("Milk", 5) is None:
     problems.append("Cancel deleted the list")
 tap("Delete list")
-tap("Delete list", last=True)
-if find("Deleted Tesco list", 5) is None:
-    problems.append("no snackbar after deleting")
-tap("Undo")
+# Undo shows for five seconds and each look at the screen takes a while, so no waiting here.
+adb("shell", "input", "tap", *centre([n for n in nodes() if n.get("text") == "Delete list"][-1]))
+time.sleep(0.5)
+undo = find("Undo", 4)
+if undo is None:
+    problems.append("no Undo after deleting")
+else:
+    adb("shell", "input", "tap", *centre(undo))
+    time.sleep(2)
 if find("Tesco", 5) is None:
     problems.append("Undo did not bring the list back")
 
