@@ -149,6 +149,10 @@ fun SettingsPage(model: ListsViewModel, onAddShop: () -> Unit) {
         UpdateEntry(model)
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        Heading("About")
+        Entry("Built with AI", "This app was built with AI, and reviewed and orchestrated by a human.")
+
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
         Heading("Credits")
         // The data licence asks for this credit.
         Entry(

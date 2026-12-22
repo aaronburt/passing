@@ -3,6 +3,8 @@
 An Android app that brings up the right shopping list when you are near that shop.
 No server and no Google Maps: shop locations come from OpenStreetMap.
 
+> **This app was built with AI, and reviewed and orchestrated by a human.**
+
 - `android/` is the app
 - `shopdata/` turns an OpenStreetMap extract into small JSON tiles
 - `.github/workflows/shops.yml` does that weekly and publishes to GitHub Pages
