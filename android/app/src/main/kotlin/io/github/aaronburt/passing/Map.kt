@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,7 +20,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,15 +43,18 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -61,25 +67,36 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
 import java.io.File
-import kotlin.math.floor
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.log2
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val MAP_ZOOM = 17
+private const val START_ZOOM = 17.0
 
-/** Squares are 256 pixels wide. Drawn at this size they stay sharp on a phone. */
+/** From the whole country to single buildings, the closest OpenStreetMap draws. */
+private const val MIN_ZOOM = 6.0
+private const val MAX_ZOOM = 19.0
+
+/** Squares are 256 pixels wide. Drawn at about this size they stay sharp on a phone. */
 private val SQUARE = 160.dp
 
 /** How much of the map the panel covers with its rounded corners. */
 val PANEL_OVERLAP = 28.dp
+
+/** A few screens' worth to keep in memory while the map is moving. */
+private const val MAX_SQUARES = 120
 
 /** Two at a time, to go easy on a free server. */
 private val downloads = Dispatchers.IO.limitedParallelism(2)
@@ -99,13 +116,50 @@ private val Night = ColorFilter.colorMatrix(
     ),
 )
 
+/** Which part of the map to show: where you are, until you move it. */
+class MapCamera(private val square: Float) {
+    private var chosen by mutableStateOf<Spot?>(null)
+    var zoom by mutableDoubleStateOf(START_ZOOM)
+        private set
+    val moved get() = chosen != null
+
+    /** How wide the whole world would be, in pixels. */
+    val world get() = worldAt(zoom)
+
+    /** Where on the screen the camera's place is drawn. */
+    var middle = Offset.Zero
+
+    private fun worldAt(zoom: Double) = square * 2.0.pow(zoom)
+
+    fun spot(here: Location) = chosen ?: spotOf(here.latitude, here.longitude)
+
+    fun move(here: Location, touch: Offset, drag: Offset, pinch: Float) {
+        val next = (zoom + log2(pinch.toDouble())).coerceIn(MIN_ZOOM, MAX_ZOOM)
+        chosen = moveSpot(spot(here), middle, touch, drag, world, worldAt(next))
+        zoom = next
+    }
+
+    fun reset() {
+        chosen = null
+        zoom = START_ZOOM
+    }
+}
+
+@Composable
+fun rememberMapCamera(): MapCamera {
+    val square = with(LocalDensity.current) { SQUARE.toPx() }
+    return remember(square) { MapCamera(square) }
+}
+
 /**
- * The map behind the lists. You're in the middle of the part between [top] and [panelTop], where
- * the glass panel holding the lists begins. The panel follows [scrolled] and the map moves at half
- * that speed. [checks] changes when it's worth trying again for squares that didn't load.
+ * The map behind the lists. The camera's place, normally where you are, is in the middle of the
+ * part between [top] and [panelTop], where the glass panel holding the lists begins. The panel
+ * follows [scrolled] and the map moves at half that speed. [checks] changes when it's worth trying
+ * again for squares that didn't load.
  */
 @Composable
 fun MapBackdrop(
+    camera: MapCamera,
     here: Location?,
     shops: List<Shop>,
     version: String,
@@ -116,40 +170,50 @@ fun MapBackdrop(
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
-        val square = with(density) { SQUARE.toPx() }
         val panel = with(density) { panelTop.toPx() }
         val area = IntSize(constraints.maxWidth, with(density) { (panelTop + PANEL_OVERLAP).roundToPx() })
         val middle = Offset(area.width / 2f, (with(density) { top.toPx() } + panel) / 2)
-        // Where the map's top left corner is, in squares.
-        val left = if (here == null) 0.0 else mapX(here.longitude, MAP_ZOOM) - middle.x / square
-        val above = if (here == null) 0.0 else mapY(here.latitude, MAP_ZOOM) - middle.y / square
-        val keys = if (here == null) {
+        SideEffect { camera.middle = middle }
+        val world = camera.world
+        val level = camera.zoom.roundToInt()
+        val spot = here?.let(camera::spot)
+        // Where the map's top left corner is.
+        val left = if (spot == null) 0.0 else spot.x - middle.x / world
+        val above = if (spot == null) 0.0 else spot.y - middle.y / world
+        fun onScreen(place: Spot) = Offset(((place.x - left) * world).toFloat(), ((place.y - above) * world).toFloat())
+
+        val keys = if (spot == null) {
             emptyList()
         } else {
-            (floor(left).toInt()..floor(left + area.width / square).toInt()).flatMap { x ->
-                (floor(above).toInt()..floor(above + area.height / square).toInt()).map { y -> "$MAP_ZOOM/$x/$y" }
-            }
+            squaresIn(left, above, area.width / world, area.height / world, level)
         }
         val squares = rememberSquares(keys, version, checks)
 
-        val pins = if (here == null) {
+        val pins = if (spot == null) {
             emptyList()
         } else {
-            shops.map {
-                it to Offset(
-                    ((mapX(it.lon, MAP_ZOOM) - left) * square).toFloat(),
-                    ((mapY(it.lat, MAP_ZOOM) - above) * square).toFloat(),
-                )
-            }.filter { (_, at) -> at.x in 0f..area.width.toFloat() && at.y in 0f..panel }
+            shops.map { it to onScreen(spotOf(it.lat, it.lon)) }
+                .filter { (_, at) -> at.x in 0f..area.width.toFloat() && at.y in 0f..panel }
         }
         val measurer = rememberTextMeasurer()
+        // The closest shop, which comes last, when it's too far away to have a pin.
+        val away = shops.lastOrNull()?.takeIf { closest -> spot != null && pins.none { it.first == closest } }
+        val marker = away?.let { shop ->
+            val metres = here?.let { metresBetween(it.latitude, it.longitude, shop.lat, shop.lon) }
+            Marker(
+                measurer.measure(shop.name, TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium)),
+                measurer.measure(distanceLabel(metres), TextStyle(fontSize = 12.sp)),
+                onScreen(spotOf(shop.lat, shop.lon)),
+            )
+        }
         val labels = pins.map { (shop, at) ->
             measurer.measure(shop.name, TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium)) to at
         }
         val colors = MaterialTheme.colorScheme
         val dark = colors.surface.luminance() < 0.5f
         val description = "Map of where you are" +
-            if (pins.isEmpty()) "" else ", with ${pins.joinToString(" and ") { it.first.name }} close by"
+            (if (pins.isEmpty()) "" else ", showing ${pins.joinToString(" and ") { it.first.name }}") +
+            (away?.let { ". ${it.name} is off the map" } ?: "")
 
         Spacer(
             Modifier.fillMaxSize().clipToBounds()
@@ -161,10 +225,16 @@ fun MapBackdrop(
                     map.record(this, layoutDirection, area) {
                         val filter = if (dark) Night else null
                         drawRect(Land, colorFilter = filter)
-                        squares.forEach { (key, image) ->
-                            val (x, y) = key.split('/').drop(1).map { it.toInt() }
-                            drawSquare(image, (x - left) * square, (y - above) * square, square, filter)
-                        }
+                        // Squares from the last zoom fill in below until the new ones arrive.
+                        squares.entries.map { (key, image) -> key.split('/').map { it.toInt() } to image }
+                            .filter { (key) -> abs(key[0] - level) <= 2 }
+                            .sortedBy { (key) -> if (key[0] == level) 1 else 0 }
+                            .forEach { (key, image) ->
+                                val (zoom, x, y) = key
+                                val count = 1 shl zoom
+                                val from = Spot(x.toDouble() / count, y.toDouble() / count)
+                                drawSquare(image, onScreen(from), (world / count).toFloat(), filter)
+                            }
                     }
                     // Under the glass there's no more map to download, only this part again, mirrored.
                     val length = area.height.toFloat()
@@ -177,16 +247,22 @@ fun MapBackdrop(
                         // Last, and only once: there's one of you, and one of each shop.
                         drawLayer(map)
                         if (here != null) {
-                            val metres = metresPerSquare(here.latitude, MAP_ZOOM)
-                            val radius = (NEAR_METRES / metres * square).toFloat()
-                            drawCircle(colors.primary.copy(alpha = 0.14f), radius, middle)
-                            drawCircle(colors.primary, radius, middle, style = Stroke(2.dp.toPx()))
-                            drawCircle(Color.White, 11.dp.toPx(), middle)
-                            drawCircle(colors.primary, 7.dp.toPx(), middle)
+                            val you = onScreen(spotOf(here.latitude, here.longitude))
+                            val radius = (NEAR_METRES / metresPerSquare(here.latitude, 0) * world).toFloat()
+                            drawCircle(colors.primary.copy(alpha = 0.14f), radius, you)
+                            drawCircle(colors.primary, radius, you, style = Stroke(2.dp.toPx()))
+                            drawCircle(Color.White, 11.dp.toPx(), you)
+                            drawCircle(colors.primary, 7.dp.toPx(), you)
                             labels.forEach { (label, at) ->
                                 // Standing in the shop, its pin would hide you.
-                                val lift = if ((at - middle).getDistance() < 14.dp.toPx()) 14.dp.toPx() else 0f
+                                val lift = if ((at - you).getDistance() < 14.dp.toPx()) 14.dp.toPx() else 0f
                                 drawPin(label, at.copy(y = at.y - lift), colors.primary, colors.onPrimary)
+                            }
+                            if (marker != null) {
+                                // Clear of the credit above and the button below.
+                                val edge = 10.dp.toPx()
+                                val room = Rect(edge, top.toPx() + 46.dp.toPx(), area.width - edge, panel - 56.dp.toPx())
+                                drawMarker(marker, middle, room, colors.primary, colors.onPrimary)
                             }
                         }
                     }
@@ -229,21 +305,25 @@ private fun rememberSquares(keys: List<String>, version: String, checks: Int): M
     val squares = remember { mutableStateMapOf<String, ImageBitmap>() }
     LaunchedEffect(Unit) { withContext(downloads) { source.tidy() } }
     LaunchedEffect(keys, checks) {
-        squares.keys.retainAll(keys.toSet())
-        keys.filter { it !in squares }.forEach { key ->
-            launch {
-                val image = withContext(downloads) { source.load(key)?.asImageBitmap() }
-                if (image != null) squares[key] = image
+        if (squares.size > MAX_SQUARES) squares.keys.retainAll(keys.toSet())
+        delay(80) // while the map is moving, only fetch what it settles on
+        coroutineScope {
+            keys.filter { it !in squares }.forEach { key ->
+                launch {
+                    val image = withContext(downloads) { source.load(key)?.asImageBitmap() }
+                    if (image != null) squares[key] = image
+                }
             }
         }
+        squares.keys.retainAll(keys.toSet())
     }
     return squares
 }
 
-private fun DrawScope.drawSquare(image: ImageBitmap, x: Double, y: Double, width: Float, filter: ColorFilter?) {
+private fun DrawScope.drawSquare(image: ImageBitmap, at: Offset, width: Float, filter: ColorFilter?) {
     // Round both edges, not the width, or hairlines show between squares.
-    val from = IntOffset(x.roundToInt(), y.roundToInt())
-    val to = IntOffset((x + width).roundToInt(), (y + width).roundToInt())
+    val from = at.round()
+    val to = (at + Offset(width, width)).round()
     drawImage(
         image,
         dstOffset = from,
@@ -271,6 +351,65 @@ private fun DrawScope.drawPin(label: TextLayoutResult, tip: Offset, color: Color
         color,
     )
     drawText(label, onColor, corner + Offset(14.dp.toPx(), 6.dp.toPx()))
+}
+
+/** Drag to move the map, pinch to zoom. [toMap] turns a touch here into a place on the map as drawn. */
+fun Modifier.movesMap(camera: MapCamera, here: Location?, toMap: (Offset) -> Offset) =
+    if (here == null) {
+        this
+    } else {
+        pointerInput(camera, here) {
+            detectTransformGestures { touch, drag, pinch, _ -> camera.move(here, toMap(touch), drag, pinch) }
+        }
+    }
+
+@Composable
+fun BackToYou(camera: MapCamera, modifier: Modifier = Modifier) {
+    if (!camera.moved) return
+    Surface(
+        onClick = camera::reset,
+        modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_here),
+            contentDescription = "Back to where you are",
+            modifier = Modifier.padding(10.dp).size(22.dp),
+        )
+    }
+}
+
+private class Marker(val name: TextLayoutResult, val distance: TextLayoutResult, val shop: Offset)
+
+/** A label at the edge of the map, with an arrow towards a shop that's further out. */
+private fun DrawScope.drawMarker(marker: Marker, middle: Offset, room: Rect, color: Color, onColor: Color) {
+    val arrow = 18.dp.toPx()
+    val gap = 8.dp.toPx()
+    val start = 10.dp.toPx()
+    val text = maxOf(marker.name.size.width, marker.distance.size.width)
+    val lines = marker.name.size.height + marker.distance.size.height
+    val box = Size(start + arrow + gap + text + 14.dp.toPx(), lines + 12.dp.toPx())
+    val inside = Rect(
+        room.left + box.width / 2,
+        room.top + box.height / 2,
+        room.right - box.width / 2,
+        room.bottom - box.height / 2,
+    )
+    val corner = onEdge(middle, marker.shop, inside) - Offset(box.width / 2, box.height / 2)
+    drawRoundRect(color, corner, box, CornerRadius(box.height / 2))
+    val towards = marker.shop - middle
+    val centre = corner + Offset(start + arrow / 2, box.height / 2)
+    rotate(Math.toDegrees(atan2(towards.x, -towards.y).toDouble()).toFloat(), centre) {
+        val half = arrow / 2 - 2.dp.toPx()
+        val tip = centre - Offset(0f, half)
+        listOf(centre + Offset(0f, half), tip + Offset(-half, half), tip + Offset(half, half)).forEach {
+            drawLine(onColor, tip, it, 2.5.dp.toPx(), StrokeCap.Round)
+        }
+    }
+    val words = corner + Offset(start + arrow + gap, 6.dp.toPx())
+    drawText(marker.name, onColor, words)
+    drawText(marker.distance, onColor, words + Offset(0f, marker.name.size.height.toFloat()))
 }
 
 /** OpenStreetMap's credit, which has to be on the map. It tucks itself into the (i) after five seconds. */
