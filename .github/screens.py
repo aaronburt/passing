@@ -73,6 +73,16 @@ def shot(name):
     print(name, [n.get("text") for n in nodes() if n.get("text")])
 
 
+def both(name):
+    """The same screen in light and dark, by switching the phone's own setting."""
+    shot(f"{name}-light")
+    adb("shell", "cmd", "uimode", "night", "yes")
+    time.sleep(4)
+    shot(f"{name}-dark")
+    adb("shell", "cmd", "uimode", "night", "no")
+    time.sleep(4)
+
+
 def type_text(text):
     adb("shell", "input", "text", text.replace(" ", "%s"))
     time.sleep(1)
@@ -167,7 +177,6 @@ time.sleep(5)
 tidy_status_bar()
 start()
 tap("Settings")
-tap("Light")
 tap("Wallpaper colours")
 
 tap("New list")
@@ -177,13 +186,13 @@ if tap("Shop name"):
     hide_keyboard()
 tap("Use my current location")
 find("Location saved", 45)
-shot("add-shop")
+both("add-shop")
 tap("Save shop")
 fill(["Sausages", "Lamb chops"])
 
 tap("New list")
 find("Tesco", 40)
-shot("picker")
+both("picker")
 tap("Boots")
 fill(["Toothpaste"])
 tap("New list")
@@ -202,7 +211,7 @@ for _ in range(4):
     restart()
     if find("You're here", 20) is not None:
         break
-shot("near")
+both("near")
 
 for _ in range(20):
     if any(APP in key for key in notifications()):
@@ -214,23 +223,20 @@ for key in notifications():
 adb("shell", "input", "keyevent", "3")
 time.sleep(2)
 adb("shell", "cmd", "statusbar", "expand-notifications")
-shot("alert")
+both("alert")
 adb("shell", "cmd", "statusbar", "collapse")
 time.sleep(1)
 
 tidy_status_bar()
 start()
 tap("Settings")
-shot("settings")
+both("settings")
 tap("Privacy promise")
-shot("privacy")
+both("privacy")
 back()
 tap("Recently deleted")
-shot("deleted")
+both("deleted")
 back()
-tap("Dark")
-tap("Lists")
-shot("dark")
 
 print("PROBLEMS", problems)
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"], check=True)
