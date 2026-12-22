@@ -298,6 +298,7 @@ private fun Welcome(model: ListsViewModel) {
 private fun ListCard(model: ListsViewModel, list: ShoppingList) {
     val distance = model.distances?.get(list.brand)
     val near = distance != null && distance <= NEAR_METRES
+    val closest = near && distance == model.lists.mapNotNull { model.distances?.get(it.brand) }.minOrNull()
     val open = model.expanded == list.brand
     val colors = MaterialTheme.colorScheme
     Card(
@@ -327,7 +328,7 @@ private fun ListCard(model: ListsViewModel, list: ShoppingList) {
             if (near) {
                 Surface(shape = CircleShape, color = colors.primary) {
                     Text(
-                        distanceLabel(distance),
+                        if (closest) "Closest" else distanceLabel(distance),
                         Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
