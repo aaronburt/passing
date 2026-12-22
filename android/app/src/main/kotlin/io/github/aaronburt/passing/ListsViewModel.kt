@@ -204,7 +204,7 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
         finding = true
         val context = getApplication<Application>()
         io.execute {
-            val result = runCatching { currentLocation(context) }.getOrNull()
+            val result = runCatching { currentLocation(context, precise = true) }.getOrNull()
             main.post {
                 here = result
                 finding = false
