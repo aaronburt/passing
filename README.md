@@ -5,6 +5,17 @@ No server and no Google Maps: shop locations come from OpenStreetMap.
 
 > **This app was built with AI, and reviewed and orchestrated by a human.**
 
+<p>
+  <img src="docs/screenshots/near.jpg" width="240" alt="The Tesco list at the top, marked You're here">
+  <img src="docs/screenshots/picker.jpg" width="240" alt="Choosing which shop a list is for">
+  <img src="docs/screenshots/add-shop.jpg" width="240" alt="Saving your own shop at your current location">
+</p>
+<p>
+  <img src="docs/screenshots/dark.jpg" width="240" alt="Lists in the dark navy and yellow theme">
+  <img src="docs/screenshots/settings.jpg" width="240" alt="Settings">
+  <img src="docs/screenshots/privacy.jpg" width="240" alt="The privacy promise table">
+</p>
+
 - `android/` is the app
 - `shopdata/` turns an OpenStreetMap extract into small JSON tiles
 - `.github/workflows/shops.yml` does that weekly and publishes to GitHub Pages
