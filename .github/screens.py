@@ -210,7 +210,7 @@ for _ in range(4):
         break
 time.sleep(15)
 both("near")
-swipe_up()
+swipe_up()  # and what is under the glass
 both("scrolled")
 tidy_status_bar()
 start()
