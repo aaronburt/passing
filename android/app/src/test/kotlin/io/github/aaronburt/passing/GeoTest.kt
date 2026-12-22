@@ -45,7 +45,7 @@ class GeoTest {
             listOf(shop("1", "tesco", 53.01), shop("2", "tesco", 53.001), shop("3", "aldi", 53.02)), 53.0, -2.5,
         )
         assertEquals(111.0, found.getValue("tesco"), 1.0)
-        assertEquals("You're here", distanceLabel(found["tesco"]))
+        assertEquals("111 m away", distanceLabel(found["tesco"]))
         assertEquals("None within 20 miles", distanceLabel(found["lidl"]))
     }
 }

@@ -65,7 +65,6 @@ fun nearestByBrand(shops: List<Shop>, lat: Double, lon: Double): Map<String, Dou
 
 fun distanceLabel(metres: Double?): String = when {
     metres == null -> "None within 20 miles"
-    metres <= NEAR_METRES -> "You're here"
     metres < 1000 -> "${metres.toInt()} m away"
     else -> "%.1f miles".format(metres / 1609.34)
 }
