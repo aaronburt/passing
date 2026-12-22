@@ -119,7 +119,10 @@ spot = []
 def feed():
     while True:
         if spot:
-            adb("emu", "geo", "fix", *spot)
+            try:
+                adb("emu", "geo", "fix", *spot)
+            except Exception as e:
+                print("geo fix", e)
         time.sleep(1)
 
 
@@ -172,7 +175,7 @@ def fill(things):
 
 
 threading.Thread(target=feed, daemon=True).start()
-stand_at(shop["lat"] + 0.012, shop["lon"])
+stand_at(shop["lat"], shop["lon"])
 time.sleep(5)
 tidy_status_bar()
 start()
@@ -181,7 +184,6 @@ tap("Wallpaper colours")
 
 tap("New list")
 find("Tesco", 40)
-both("picker")
 tap("Boots")
 fill(["Toothpaste"])
 tap("New list")
@@ -200,12 +202,12 @@ for _ in range(4):
     restart()
     if find("You're here", 20) is not None:
         break
-both("near")
-
 for _ in range(20):
     if any(APP in key for key in notifications()):
         break
     time.sleep(5)
+time.sleep(8)
+both("near")
 for key in notifications():
     if APP not in key:
         adb("shell", f"cmd notification snooze --for 3600000 '{key}'")
