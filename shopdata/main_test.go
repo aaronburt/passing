@@ -29,22 +29,22 @@ func TestPipeline(t *testing.T) {
 	var idx Index
 	read(t, filepath.Join(out, "v1/index.json"), &idx)
 	// Two Tescos (the building and point are one shop), one Aldi, one Boots.
-	if idx.Shops != 4 || idx.Tiles["206_-1"].Count != 2 || idx.Tiles["206_0"].Count != 2 {
+	if idx.Shops != 4 || idx.Tiles["511/340"].Count != 2 || idx.Tiles["512/340"].Count != 2 {
 		t.Fatalf("unexpected index: %+v", idx)
 	}
 	var tile Tile
-	read(t, filepath.Join(out, "v1/tiles/206_-1.json"), &tile)
+	read(t, filepath.Join(out, "v1/tiles/10/511/340.json"), &tile)
 	for _, s := range tile.Shops {
 		if s.Brand != "tesco" {
 			t.Errorf("brand = %q, want tesco", s.Brand)
 		}
 	}
-	first := idx.Tiles["206_-1"].Hash
+	first := idx.Tiles["511/340"].Hash
 	if err := run(in, out, 0, "", 1); err != nil {
 		t.Fatal(err)
 	}
 	read(t, filepath.Join(out, "v1/index.json"), &idx)
-	if idx.Tiles["206_-1"].Hash != first {
+	if idx.Tiles["511/340"].Hash != first {
 		t.Error("same input gave a different hash")
 	}
 }
@@ -66,7 +66,7 @@ func TestBadDataLeavesOldFilesAlone(t *testing.T) {
 	if run(in, out, 0, "", 1) == nil {
 		t.Error("truncated input should fail")
 	}
-	if _, err := os.Stat(filepath.Join(out, "v1/tiles/206_-1.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(out, "v1/tiles/10/511/340.json")); err != nil {
 		t.Error(err)
 	}
 }
@@ -103,5 +103,15 @@ func read(t *testing.T, path string, v any) {
 	}
 	if err := json.NewDecoder(strings.NewReader(string(data))).Decode(v); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTileKey(t *testing.T) {
+	for want, at := range map[string][2]float64{
+		"512/511": {0.1, 0.1}, "511/512": {-0.1, -0.1}, "511/340": {51.5074, -0.1278},
+	} {
+		if got := tileKey(at[0], at[1]); got != want {
+			t.Errorf("tileKey(%v) = %s, want %s", at, got, want)
+		}
 	}
 }

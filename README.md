@@ -19,9 +19,10 @@ Under `https://aaronburt.github.io/passing/v1/`:
 | --- | --- |
 | `index.json` | every tile, with its shop count and a hash |
 | `brands.json` | chains with three or more shops, for the shop picker |
-| `tiles/<row>_<col>.json` | shops in one 0.25 degree square |
+| `tiles/10/<x>/<y>.json` | shops in one map square |
 
-`row = floor(lat / 0.25)`, `col = floor(lon / 0.25)`. Only fetch tiles listed in
+Squares use [OpenStreetMap's own tile numbering](https://wiki.openstreetmap.org/wiki/Slippy_map_tilenames)
+at zoom 10, about 23 km across in the UK. `index.json` keys them as `x/y`. Only fetch tiles listed in
 `index.json`, and skip any whose hash has not changed.
 
 In a tile, `b` is the brand key a list is matched on. Tesco Express and Tesco Extra

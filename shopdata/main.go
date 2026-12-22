@@ -17,13 +17,14 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
 
 const (
 	formatVersion = 1
-	tileDegrees   = 0.25
+	tileZoom      = 10 // OpenStreetMap zoom level, about 23 km across in the UK
 	attribution   = "© OpenStreetMap contributors"
 	licence       = "ODbL-1.0"
 	licenceURL    = "https://www.openstreetmap.org/copyright"
@@ -60,7 +61,7 @@ type TileInfo struct {
 type Index struct {
 	Version     int                 `json:"version"`
 	Generated   string              `json:"generated"`
-	TileDegrees float64             `json:"tileDegrees"`
+	Zoom        int                 `json:"zoom"`
 	Attribution string              `json:"attribution"`
 	Licence     string              `json:"licence"`
 	LicenceURL  string              `json:"licenceUrl"`
@@ -297,8 +298,14 @@ next:
 	return kept
 }
 
+// tileKey returns "x/y" in the standard OpenStreetMap (slippy map) scheme.
+// https://wiki.openstreetmap.org/wiki/Slippy_map_tilenames
 func tileKey(lat, lon float64) string {
-	return fmt.Sprintf("%d_%d", int(math.Floor(lat/tileDegrees)), int(math.Floor(lon/tileDegrees)))
+	const n = 1 << tileZoom
+	rad := lat * math.Pi / 180
+	x := int(math.Floor((lon + 180) / 360 * n))
+	y := int(math.Floor((1 - math.Asinh(math.Tan(rad))/math.Pi) / 2 * n))
+	return fmt.Sprintf("%d/%d", x, y)
 }
 
 func countBrands(shops []Shop, names brandNames, min int) []Brand {
@@ -338,7 +345,7 @@ func countBrands(shops []Shop, names brandNames, min int) []Brand {
 
 func write(out string, shops []Shop, brands []Brand) (Index, error) {
 	idx := Index{Version: formatVersion, Generated: time.Now().UTC().Format(time.RFC3339),
-		TileDegrees: tileDegrees, Attribution: attribution, Licence: licence,
+		Zoom: tileZoom, Attribution: attribution, Licence: licence,
 		LicenceURL: licenceURL, Shops: len(shops), Tiles: map[string]TileInfo{}}
 
 	tiles := map[string][]Shop{}
@@ -359,7 +366,11 @@ func write(out string, shops []Shop, brands []Brand) (Index, error) {
 		if err != nil {
 			return idx, err
 		}
-		if err := os.WriteFile(filepath.Join(root, "tiles", k+".json"), data, 0o644); err != nil {
+		path := filepath.Join(root, "tiles", strconv.Itoa(tileZoom), filepath.FromSlash(k)+".json")
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return idx, err
+		}
+		if err := os.WriteFile(path, data, 0o644); err != nil {
 			return idx, err
 		}
 		sum := sha256.Sum256(data)
