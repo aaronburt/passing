@@ -1,0 +1,38 @@
+# Passing
+
+An Android app that brings up the right shopping list when you are near that shop.
+No server and no Google Maps: shop locations come from OpenStreetMap.
+
+- `shopdata/` turns an OpenStreetMap extract into small JSON tiles
+- `.github/workflows/shops.yml` does that weekly and publishes to GitHub Pages
+
+## Setup
+
+1. Settings > Pages > Source: **GitHub Actions**.
+2. Actions > Update shop data > **Run workflow**.
+
+## Files the phone downloads
+
+Under `https://aaronburt.github.io/passing/v1/`:
+
+| File | Contents |
+| --- | --- |
+| `index.json` | every tile, with its shop count and a hash |
+| `brands.json` | chains with three or more shops, for the shop picker |
+| `tiles/<row>_<col>.json` | shops in one 0.25 degree square |
+
+`row = floor(lat / 0.25)`, `col = floor(lon / 0.25)`. Only fetch tiles listed in
+`index.json`, and skip any whose hash has not changed.
+
+In a tile, `b` is the brand key a list is matched on. Tesco Express and Tesco Extra
+are both `tesco`; edit `shopdata/brands.json` to group other names.
+
+## Build locally
+
+    shopdata/build.sh cheshire-latest.osm.pbf site
+
+Needs `osmium-tool` and Go.
+
+## Licence
+
+Code: MIT. Shop data: © OpenStreetMap contributors, ODbL 1.0. The app must show that credit.

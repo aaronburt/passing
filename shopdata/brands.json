@@ -1,0 +1,17 @@
+{
+  "Tesco": ["Tesco Express", "Tesco Extra", "Tesco Superstore", "Tesco Metro", "Tesco Esso Express", "Tesco Esso"],
+  "Aldi": ["Aldi Süd", "Aldi Local"],
+  "Lidl": [],
+  "Sainsbury's": ["Sainsbury's Local", "Sainsbury's Superstore"],
+  "Asda": ["Asda Express", "Asda Superstore", "Asda Supermarket", "Asda Supercentre", "Asda on the move"],
+  "Morrisons": ["Morrisons Daily", "Morrison's"],
+  "Waitrose": ["Waitrose & Partners", "Little Waitrose", "Little Waitrose & Partners"],
+  "Marks & Spencer": ["M&S", "M&S Foodhall", "M&S Simply Food", "M&S Food", "Marks and Spencer Foodhall", "Marks and Spencer Simply Food"],
+  "Co-op": ["Coop", "Co-op Food", "The Co-operative", "The Co-operative Food", "Co-operative Food", "The Co-op"],
+  "Iceland": ["The Food Warehouse", "Iceland Foods", "The Food Warehouse by Iceland"],
+  "Spar": ["Eurospar"],
+  "Boots": ["Boots Pharmacy", "Boots the Chemist"],
+  "B&M": ["B&M Bargains", "B&M Home Store", "B&M Express", "B&M Homestore"],
+  "WHSmith": ["WH Smith", "W H Smith", "W.H. Smith"],
+  "B&Q": []
+}
