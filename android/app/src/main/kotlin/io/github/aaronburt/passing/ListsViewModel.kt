@@ -40,6 +40,12 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
     var distances by mutableStateOf<Map<String, Double>?>(null)
         private set
 
+    /** The nearest shop of each chain, for the map. */
+    var nearest by mutableStateOf<Map<String, Shop>>(emptyMap())
+        private set
+    var position by mutableStateOf<Location?>(null)
+        private set
+
     /** Only set when something is wrong. */
     var problem by mutableStateOf<String?>(null)
         private set
@@ -101,12 +107,17 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
         val context = getApplication<Application>()
         if (!context.hasPreciseLocation()) {
             distances = null
+            nearest = emptyMap()
+            position = null
             problem = null // the permission card says why
             return
         }
         io.execute {
             val result = runCatching {
-                currentLocation(context, precise = true)?.let { refresh(context, it.latitude, it.longitude) }
+                currentLocation(context, precise = true)?.let {
+                    main.post { position = it } // the map needn't wait for the shops
+                    refresh(context, it.latitude, it.longitude)
+                }
             }
             main.post {
                 result.onSuccess { found ->
@@ -115,6 +126,7 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
                         return@onSuccess
                     }
                     distances = found.distances
+                    nearest = found.nearest
                     problem = if (found.complete) null else "Some shops couldn't be downloaded"
                     if (expanded == null) {
                         expanded = sortByDistance(lists, found.distances).firstOrNull {

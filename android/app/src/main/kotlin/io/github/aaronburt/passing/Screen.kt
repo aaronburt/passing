@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -67,6 +70,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -75,6 +81,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -132,9 +139,20 @@ fun Screen(model: ListsViewModel) {
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+        // The map on the lists page goes up behind the status bar.
+        val direction = LocalLayoutDirection.current
+        val inner = if (model.page != Page.LISTS) {
+            padding
+        } else {
+            PaddingValues(
+                start = padding.calculateStartPadding(direction),
+                end = padding.calculateEndPadding(direction),
+                bottom = padding.calculateBottomPadding(),
+            )
+        }
+        Box(Modifier.fillMaxSize().padding(inner).consumeWindowInsets(padding).imePadding()) {
             when (model.page) {
-                Page.LISTS -> Lists(model)
+                Page.LISTS -> Lists(model, padding.calculateTopPadding())
                 Page.SETTINGS -> SettingsPage(model, onAddShop = { adding = Adding.FROM_SETTINGS })
                 Page.DELETED -> DeletedPage(model)
                 Page.PRIVACY -> PrivacyPage(model)
@@ -194,15 +212,47 @@ private fun BottomBar(page: Page, go: (Page?) -> Unit) {
 }
 
 @Composable
-private fun Lists(model: ListsViewModel) {
+private fun Lists(model: ListsViewModel, top: Dp) {
+    val state = rememberLazyListState()
+    // The whole window, so the map stays put when the keyboard opens.
+    val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val panelTop = window * 0.4f
+    // No room is kept for a map that isn't coming.
+    val map = LocalContext.current.hasPreciseLocation() && (model.position != null || model.problem == null)
+    // The gap above the first list, less the space between rows.
+    val gap = if (map) panelTop + 2.dp - top else 6.dp
+    if (map) {
+        val far = with(LocalDensity.current) { (gap + 10.dp).toPx() }
+        MapBackdrop(
+            model.position,
+            // Furthest first, so the closest is on top.
+            sortByDistance(model.lists, model.distances.orEmpty()).reversed()
+                .mapNotNull { list -> model.nearest[list.brand]?.copy(name = list.name) },
+            model.version,
+            model.checks,
+            top,
+            panelTop,
+            // Past the first row the map is out of sight, so it can stay where it is.
+            scrolled = { if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset.toFloat() else far },
+        )
+    }
     LazyColumn(
-        contentPadding = PaddingValues(start = 12.dp, top = 16.dp, end = 12.dp, bottom = 88.dp),
+        Modifier.fillMaxSize().padding(top = top),
+        state,
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        item {
+            Box(Modifier.fillMaxWidth().height(gap)) {
+                if (map) MapCredit(Modifier.align(Alignment.TopEnd).padding(top = 8.dp))
+            }
+        }
         val note = model.problem ?: "Add a list to get started".takeIf { model.lists.isEmpty() }
         if (note != null) {
             item {
-                Text(note, Modifier.padding(horizontal = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Text(note, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp))
+                }
             }
         }
         item { PermissionCard(model) }
@@ -215,14 +265,15 @@ private fun Lists(model: ListsViewModel) {
 /** What to ask for next, if anything. One permission at a time, each with its reason. */
 private fun missingPermission(context: Context): Pair<String, Array<String>>? = when {
     !context.hasPreciseLocation() ->
-        "Passing needs your precise location to find nearby shops. Your location stays on your phone." to arrayOf(
+        "Passing needs your precise location to find nearby shops. It connects to GitHub, OpenStreetMap and " +
+            "Google, and nobody else." to arrayOf(
             Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
         )
     Build.VERSION.SDK_INT >= 33 && !context.has(Manifest.permission.POST_NOTIFICATIONS) ->
         "Allow notifications to be told when you're near a shop." to
             arrayOf(Manifest.permission.POST_NOTIFICATIONS)
     !context.hasBackgroundLocation() ->
-        "To alert you with the app closed, choose \"Allow all the time\". Your location stays on your phone." to
+        "To alert you with the app closed, choose \"Allow all the time\"." to
             arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
     else -> null
 }

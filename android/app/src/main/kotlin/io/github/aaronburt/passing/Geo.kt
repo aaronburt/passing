@@ -33,10 +33,15 @@ fun metresBetween(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Doubl
 }
 
 // OpenStreetMap "slippy map" numbering, matching shopdata/main.go.
-fun tileX(lon: Double, zoom: Int): Int = floor((lon + 180) / 360 * (1 shl zoom)).toInt()
+fun mapX(lon: Double, zoom: Int): Double = (lon + 180) / 360 * (1 shl zoom)
 
-fun tileY(lat: Double, zoom: Int): Int =
-    floor((1 - asinh(tan(Math.toRadians(lat))) / PI) / 2 * (1 shl zoom)).toInt()
+fun mapY(lat: Double, zoom: Int): Double = (1 - asinh(tan(Math.toRadians(lat))) / PI) / 2 * (1 shl zoom)
+
+fun tileX(lon: Double, zoom: Int): Int = floor(mapX(lon, zoom)).toInt()
+
+fun tileY(lat: Double, zoom: Int): Int = floor(mapY(lat, zoom)).toInt()
+
+fun metresPerSquare(lat: Double, zoom: Int): Double = 40_075_017 * cos(Math.toRadians(lat)) / (1 shl zoom)
 
 /** Keys ("x/y") of every square touching the box around a position. */
 fun tilesAround(lat: Double, lon: Double, radius: Double, zoom: Int): List<String> {
@@ -58,9 +63,9 @@ fun planFences(shops: List<Shop>, lat: Double, lon: Double, max: Int = MAX_SHOP_
     return FencePlan(chosen.map { it.first }, (reach / 2).coerceIn(500.0, 5_000.0).toFloat())
 }
 
-fun nearestByBrand(shops: List<Shop>, lat: Double, lon: Double): Map<String, Double> =
+fun nearestByBrand(shops: List<Shop>, lat: Double, lon: Double): Map<String, Shop> =
     shops.groupBy { it.brand }.mapValues { (_, list) ->
-        list.minOf { metresBetween(lat, lon, it.lat, it.lon) }
+        list.minBy { metresBetween(lat, lon, it.lat, it.lon) }
     }
 
 fun distanceLabel(metres: Double?): String = when {
