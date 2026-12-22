@@ -6,38 +6,51 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,9 +60,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
@@ -57,107 +70,180 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-private val Navy = Color(0xFF17204F)
-private val Yellow = Color(0xFFFFD83D)
-private val Near = Color(0xFFE5402A)
-
-@Composable
-fun PassingTheme(content: @Composable () -> Unit) {
-    val colors = if (isSystemInDarkTheme()) {
-        darkColorScheme(
-            primary = Yellow, onPrimary = Navy, background = Color(0xFF0F1633),
-            surface = Color(0xFF0F1633), surfaceVariant = Color(0xFF1D2650),
-        )
-    } else {
-        lightColorScheme(
-            primary = Navy, onPrimary = Color.White, background = Color.White,
-            surface = Color.White, surfaceVariant = Color(0xFFEEF0FA), onSurface = Navy,
-            onBackground = Navy, onSurfaceVariant = Navy,
-        )
-    }
-    MaterialTheme(colorScheme = colors, content = content)
-}
+/** Where the "add a shop" sheet was opened from: from the picker, it makes a list too. */
+private enum class Adding { NO, FROM_PICKER, FROM_SETTINGS }
 
 @Composable
 fun Screen(model: ListsViewModel) {
     var picking by rememberSaveable { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(Adding.NO) }
+    val context = LocalContext.current
+    model.checks // read, so permissions are looked at again after an answer or a trip to Settings
 
-    LaunchedEffect(model.removed) {
-        if (model.removed != null) {
+    LaunchedEffect(model.undo) {
+        if (model.undo != null) {
             delay(5_000)
             model.dismissUndo()
         }
     }
 
+    if (!model.welcomed && model.lists.isEmpty() && !context.hasPreciseLocation()) {
+        Welcome(model)
+        return
+    }
+
+    BackHandler(enabled = model.page != Page.LISTS) {
+        model.page = if (model.page == Page.SETTINGS) Page.LISTS else Page.SETTINGS
+    }
+
     Scaffold(
+        bottomBar = {
+            BottomBar(model.page) { destination ->
+                if (destination == null) {
+                    model.page = Page.LISTS
+                    picking = true
+                    model.loadBrands()
+                } else {
+                    model.page = destination
+                }
+            }
+        },
         snackbarHost = {
-            model.removed?.let { (_, item) ->
+            model.undo?.let { undo ->
                 Snackbar(
                     modifier = Modifier.padding(12.dp),
-                    action = { TextButton(onClick = model::undo) { Text("Undo") } },
-                ) { Text("Removed ${item.text}") }
+                    action = {
+                        TextButton(
+                            onClick = { model.restore(undo.id) },
+                            // A plain text button's colour is unreadable on the dark bar.
+                            colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor),
+                        ) { Text("Undo") }
+                    },
+                ) { Text(undo.text) }
             }
         },
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier.padding(padding).imePadding(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Passing", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-                        Text(model.status, fontSize = 14.sp)
-                    }
-                    Button(onClick = { picking = true; model.loadBrands() }) { Text("New list") }
-                }
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+            when (model.page) {
+                Page.LISTS -> Lists(model)
+                Page.SETTINGS -> SettingsPage(model, onAddShop = { adding = Adding.FROM_SETTINGS })
+                Page.DELETED -> DeletedPage(model)
+                Page.PRIVACY -> PrivacyPage(model)
             }
-            item { PermissionPrompt(model) }
-            items(sortByDistance(model.lists, model.distances.orEmpty()), key = { it.brand }) {
-                ListCard(model, it)
-            }
-            item { Attribution() }
         }
     }
 
     if (picking) {
-        ShopPicker(model, onDismiss = { picking = false }) {
-            model.create(it)
-            picking = false
+        ShopPicker(
+            model,
+            onDismiss = { picking = false },
+            onPick = { key, name ->
+                model.create(key, name)
+                picking = false
+            },
+            onAddShop = {
+                picking = false
+                adding = Adding.FROM_PICKER
+            },
+        )
+    }
+    if (adding != Adding.NO) {
+        AddShop(model, andList = adding == Adding.FROM_PICKER, onDone = { adding = Adding.NO })
+    }
+}
+
+/** Lists and Settings, with "New list" between them. A null destination means a new list. */
+@Composable
+private fun BottomBar(page: Page, go: (Page?) -> Unit) {
+    NavigationBar {
+        NavigationBarItem(
+            selected = page == Page.LISTS,
+            onClick = { go(Page.LISTS) },
+            icon = { Icon(painterResource(R.drawable.ic_list), contentDescription = null) },
+            label = { Text("Lists") },
+        )
+        Column(
+            Modifier.weight(1f).clickable(role = Role.Button) { go(null) }.padding(vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primary) {
+                Icon(
+                    painterResource(R.drawable.ic_add),
+                    contentDescription = null,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
+            Text("New list", style = MaterialTheme.typography.labelMedium)
+        }
+        NavigationBarItem(
+            selected = page != Page.LISTS,
+            onClick = { go(Page.SETTINGS) },
+            icon = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null) },
+            label = { Text("Settings") },
+        )
+    }
+}
+
+@Composable
+private fun Lists(model: ListsViewModel) {
+    LazyColumn(
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Column(Modifier.padding(start = 8.dp, top = 32.dp, bottom = 8.dp)) {
+                Text("Your lists", fontSize = 32.sp)
+                val note = model.problem ?: "Add a list to get started".takeIf { model.lists.isEmpty() }
+                if (note != null) Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        item { PermissionCard(model) }
+        items(sortByDistance(model.lists, model.distances.orEmpty()), key = { it.brand }) {
+            ListCard(model, it)
         }
     }
 }
 
-/** Asks for one permission at a time, each with its reason. */
+/** What to ask for next, if anything. One permission at a time, each with its reason. */
+private fun missingPermission(context: Context): Pair<String, Array<String>>? = when {
+    !context.hasPreciseLocation() ->
+        "Passing needs your precise location to find nearby shops. Your location stays on your phone." to arrayOf(
+            Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
+        )
+    Build.VERSION.SDK_INT >= 33 && !context.has(Manifest.permission.POST_NOTIFICATIONS) ->
+        "Allow notifications to be told when you're near a shop." to
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS)
+    !context.hasBackgroundLocation() ->
+        "To alert you with the app closed, choose \"Allow all the time\". Your location stays on your phone." to
+            arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+    else -> null
+}
+
 @Composable
-private fun PermissionPrompt(model: ListsViewModel) {
+private fun PermissionCard(model: ListsViewModel) {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        model.welcome()
         model.locate()
     }
-    model.checks // read, so this is re-checked after an answer or a trip to Settings
-
-    val (message, permissions) = when {
-        !context.hasPreciseLocation() ->
-            "Passing needs your precise location to find nearby shops." to arrayOf(
-                Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
-            )
-        Build.VERSION.SDK_INT >= 33 && !context.has(Manifest.permission.POST_NOTIFICATIONS) ->
-            "Allow notifications to be told when you're near a shop." to
-                arrayOf(Manifest.permission.POST_NOTIFICATIONS)
-        !context.hasBackgroundLocation() ->
-            "To alert you with the app closed, choose \"Allow all the time\". Your location stays on your phone." to
-                arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        else -> return
-    }
-    Card {
-        Column(Modifier.padding(16.dp)) {
+    model.checks // read, so this is re-checked
+    val (message, permissions) = missingPermission(context) ?: return
+    Card(
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(message)
-            Row {
-                TextButton(onClick = { launcher.launch(permissions) }) { Text("Allow") }
-                TextButton(onClick = { openSettings(context) }) { Text("Open settings") }
+            Button(onClick = { launcher.launch(permissions) }, Modifier.fillMaxWidth()) {
+                Text(if (context.hasPreciseLocation()) "Allow" else "Allow location")
             }
+            TextButton(
+                onClick = {
+                    model.welcome()
+                    openSettings(context)
+                },
+                Modifier.fillMaxWidth(),
+            ) { Text("Open settings") }
         }
     }
 }
@@ -169,23 +255,57 @@ private fun openSettings(context: Context) {
 }
 
 @Composable
+private fun Welcome(model: ListsViewModel) {
+    Surface(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 64.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text("Passing", fontSize = 32.sp)
+            Spacer(Modifier.height(48.dp))
+            Box(
+                Modifier.size(96.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(28.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_bag),
+                    contentDescription = null,
+                    modifier = Modifier.size(56.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Text("Your list, when you're near the shop", fontSize = 32.sp, lineHeight = 38.sp)
+            Text(
+                "Make a list for a shop. Passing tells you when you're close to any branch.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(48.dp))
+            PermissionCard(model)
+        }
+    }
+}
+
+@Composable
 private fun ListCard(model: ListsViewModel, list: ShoppingList) {
     val distance = model.distances?.get(list.brand)
     val near = distance != null && distance <= NEAR_METRES
     val open = model.expanded == list.brand
+    val colors = MaterialTheme.colorScheme
     Card(
-        colors = if (near) {
-            CardDefaults.cardColors(containerColor = Near, contentColor = Color.White)
-        } else {
-            CardDefaults.cardColors()
-        },
+        shape = RoundedCornerShape(if (near) 28.dp else 16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (near) colors.primaryContainer else colors.surfaceContainer,
+            contentColor = if (near) colors.onPrimaryContainer else colors.onSurface,
+        ),
     ) {
         Row(
-            Modifier.fillMaxWidth().clickable { model.expanded = if (open) null else list.brand }.padding(16.dp),
+            Modifier.fillMaxWidth().clickable { model.expanded = if (open) null else list.brand }
+                .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(list.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(list.name, fontSize = if (near) 32.sp else 22.sp, lineHeight = if (near) 38.sp else 28.sp)
                 Text(
                     when {
                         list.items.isEmpty() -> "Nothing on it yet"
@@ -193,10 +313,21 @@ private fun ListCard(model: ListsViewModel, list: ShoppingList) {
                         list.toGet.size == 1 -> "1 thing to get"
                         else -> "${list.toGet.size} things to get"
                     },
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                 )
             }
-            if (model.distances != null) Text(distanceLabel(distance), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            if (near) {
+                Surface(shape = CircleShape, color = colors.primary) {
+                    Text(
+                        distanceLabel(distance),
+                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            } else if (model.distances != null) {
+                Text(distanceLabel(distance), fontSize = 15.sp, color = colors.onSurfaceVariant)
+            }
         }
         if (open) ListItems(model, list)
     }
@@ -209,85 +340,59 @@ private fun ListItems(model: ListsViewModel, list: ShoppingList) {
         model.add(list.brand, text)
         text = ""
     }
-    val color = LocalContentColor.current
-    Column(Modifier.padding(start = 6.dp, end = 10.dp, bottom = 10.dp)) {
-        list.items.forEach { item ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = item.done,
-                    onCheckedChange = { model.toggle(list.brand, item.id) },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = color, uncheckedColor = color,
-                        checkmarkColor = MaterialTheme.colorScheme.surfaceVariant.takeIf { color != Color.White } ?: Near,
-                    ),
-                )
-                Text(
-                    item.text,
-                    Modifier.weight(1f),
-                    textDecoration = if (item.done) TextDecoration.LineThrough else null,
-                )
-                TextButton(onClick = { model.remove(list.brand, item) }) { Text("Remove", color = color) }
-            }
-        }
-        Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Add something") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { add() }),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = color, unfocusedTextColor = color, cursorColor = color,
-                    focusedBorderColor = color, unfocusedBorderColor = color,
-                    focusedPlaceholderColor = color, unfocusedPlaceholderColor = color,
-                ),
-            )
-            TextButton(onClick = add) { Text("Add", color = color) }
-        }
-        TextButton(onClick = { model.delete(list.brand) }) { Text("Delete list", color = color) }
-    }
-}
-
-@Composable
-private fun ShopPicker(model: ListsViewModel, onDismiss: () -> Unit, onPick: (Brand) -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val taken = model.lists.map { it.brand }.toSet()
-    // brands.json is ordered by number of shops, so the big chains come first.
-    val matches = model.brands
-        .filter { it.key !in taken && it.name.contains(query.trim(), ignoreCase = true) }
-        .take(50)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        title = { Text("Which shop?") },
-        text = {
-            Column {
-                OutlinedTextField(query, { query = it }, placeholder = { Text("Search") }, singleLine = true)
-                when {
-                    model.brandsFailed -> TextButton(onClick = model::loadBrands) {
-                        Text("Couldn't download the shops. Try again")
+    Surface(
+        Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(Modifier.padding(bottom = 4.dp)) {
+            list.items.forEach { item ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.weight(1f)
+                            .toggleable(item.done, role = Role.Checkbox) { model.toggle(list.brand, item.id) }
+                            .padding(start = 14.dp, top = 14.dp, bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = item.done, onCheckedChange = null)
+                        Text(
+                            item.text,
+                            Modifier.padding(start = 14.dp),
+                            fontSize = 18.sp,
+                            color = if (item.done) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            textDecoration = if (item.done) TextDecoration.LineThrough else null,
+                        )
                     }
-                    model.brands.isEmpty() -> Text("Downloading shops", Modifier.padding(top = 12.dp))
-                    else -> LazyColumn(Modifier.height(320.dp)) {
-                        items(matches, key = { it.key }) {
-                            Text(it.name, Modifier.fillMaxWidth().clickable { onPick(it) }.padding(vertical = 14.dp))
-                        }
+                    IconButton(onClick = { model.remove(list.brand, item) }) {
+                        Icon(
+                            painterResource(R.drawable.ic_close),
+                            contentDescription = "Remove ${item.text}",
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
+                HorizontalDivider()
             }
-        },
-    )
-}
-
-/** The data licence asks for this credit. */
-@Composable
-private fun Attribution() {
-    val uri = LocalUriHandler.current
-    Text(
-        "Shop data © OpenStreetMap contributors",
-        Modifier.clickable { uri.openUri("https://www.openstreetmap.org/copyright") }.padding(vertical = 12.dp),
-        fontSize = 13.sp,
-    )
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.weight(1f).padding(end = 6.dp),
+                    placeholder = { Text("Add something") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { add() }),
+                )
+                Button(onClick = add) { Text("Add") }
+            }
+            TextButton(onClick = { model.delete(list.brand) }, Modifier.padding(start = 4.dp)) {
+                Text("Delete list")
+            }
+        }
+    }
 }

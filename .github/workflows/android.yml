@@ -26,7 +26,8 @@ jobs:
 
       - name: Test and build
         working-directory: android
-        run: ./gradlew testDebugUnitTest assembleDebug
+        # The release is built here too, so a pull request shows if it would fail.
+        run: ./gradlew testDebugUnitTest assembleDebug assembleRelease
 
       - name: Name the APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk passing.apk
@@ -36,3 +37,56 @@ jobs:
           path: passing.apk
           archive: false
           if-no-files-found: error
+
+  # Signs the app with the repository's key and publishes it, which "Check for update" looks for.
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Look for the signing key
+        id: key
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEY" ] && [ -n "$SIGNING_PASSWORD" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No release: add the SIGNING_KEY and SIGNING_PASSWORD secrets (see the README)."
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.key.outputs.found
+
+      - uses: actions/setup-java@v6
+        if: steps.key.outputs.found
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Build and sign
+        if: steps.key.outputs.found
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          export SIGNING_STORE_FILE="$RUNNER_TEMP/passing.jks"
+          echo "$SIGNING_KEY" | base64 --decode > "$SIGNING_STORE_FILE"
+          ./gradlew assembleRelease
+          rm "$SIGNING_STORE_FILE"
+          cp app/build/outputs/apk/release/app-release.apk ../passing.apk
+
+      - name: Publish
+        if: steps.key.outputs.found
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "v0.${{ github.run_number }}" passing.apk
+          --target "$GITHUB_SHA" --title "Passing 0.${{ github.run_number }}" --generate-notes
