@@ -156,6 +156,8 @@ fun MapBackdrop(
                 .semantics { contentDescription = description }
                 .drawWithCache {
                     val map = obtainGraphicsLayer()
+                    // Squares hang over the edge, and the copy below would show the overhang.
+                    map.clip = true
                     map.record(this, layoutDirection, area) {
                         val filter = if (dark) Night else null
                         drawRect(Land, colorFilter = filter)
