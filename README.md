@@ -39,7 +39,7 @@
   </tr>
   <tr>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/picker-dark.webp"><img src="docs/images/picker-light.webp" width="240" alt="Choosing a shop from a searchable list"></picture></td>
-    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/near-dark.webp"><img src="docs/images/near-light.webp" width="240" alt="A Tesco list marked Closest, above lists for other shops with their distances"></picture></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/near-dark.webp"><img src="docs/images/near-light.webp" width="240" alt="A map with a Tesco pin, above a Tesco list marked Closest"></picture></td>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/alert-dark.webp"><img src="docs/images/alert-light.webp" width="240" alt="A notification saying You're near Tesco, with what to get"></picture></td>
   </tr>
   <tr>
