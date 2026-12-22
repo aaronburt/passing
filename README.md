@@ -79,9 +79,10 @@
 | | What for | What they see |
 | --- | --- | --- |
 | **GitHub** | Downloads the shops near you, and new versions of the app | Which part of the country you're in |
+| **OpenStreetMap** | Downloads the map at the top of your lists | Which streets are on your map |
 | **Google** | Runs the alerts, and backs up your lists if Android backup is on | Your backup, and your location if it's on for Google |
 
-Both see your IP address, like any website you visit.
+They all see your IP address, like any website you visit.
 
 ## Install
 
@@ -173,5 +174,5 @@ Under **Settings > Secrets and variables > Actions**, add it as `SIGNING_KEY` an
 
 ## Licence
 
-Code: [MIT](LICENSE). Shop data: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
+Code: [MIT](LICENSE). Shop data and map: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The app must show that credit.

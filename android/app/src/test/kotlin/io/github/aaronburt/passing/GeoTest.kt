@@ -44,8 +44,23 @@ class GeoTest {
         val found = nearestByBrand(
             listOf(shop("1", "tesco", 53.01), shop("2", "tesco", 53.001), shop("3", "aldi", 53.02)), 53.0, -2.5,
         )
-        assertEquals(111.0, found.getValue("tesco"), 1.0)
-        assertEquals("111 m away", distanceLabel(found["tesco"]))
-        assertEquals("None within 20 miles", distanceLabel(found["lidl"]))
+        assertEquals("2", found.getValue("tesco").id)
+        val distances = Refreshed(found, 53.0, -2.5, true).distances
+        assertEquals(111.0, distances.getValue("tesco"), 1.0)
+        assertEquals("111 m away", distanceLabel(distances["tesco"]))
+        assertEquals("None within 20 miles", distanceLabel(distances["lidl"]))
+    }
+
+    @Test
+    fun mapScaleMatchesDistances() {
+        // One square east and one square south should both be as wide as metresPerSquare says.
+        val lat = 53.0
+        val x = mapX(-2.5, 17)
+        val y = mapY(lat, 17)
+        val metres = metresPerSquare(lat, 17)
+        val east = metresBetween(lat, -2.5, lat, -2.5 + 360.0 / (1 shl 17))
+        assertEquals(metres, east, 1.0)
+        assertEquals(1.0, mapX(-2.5 + 360.0 / (1 shl 17), 17) - x, 1e-6)
+        assertEquals(1.0, mapY(lat - Math.toDegrees(metres / 6_371_000), 17) - y, 0.01)
     }
 }

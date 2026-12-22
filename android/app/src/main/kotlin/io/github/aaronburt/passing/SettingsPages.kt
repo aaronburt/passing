@@ -240,12 +240,28 @@ private val promises = listOf(
     Promise("Need an account", null, false),
     Promise("Show ads", null, false),
     Promise("Track you", "No analytics", false),
-    Promise("Upload your exact location", null, false),
-    Promise("Keep your lists on our server", null, false),
+    Promise("Send us your location or lists", "We don't have a server", false),
     Promise("Save your lists on your phone", null, true),
-    Promise("Let Android back them up", "To Google, if backup is on", true),
-    Promise("Download shops and updates from GitHub", "GitHub sees your IP address and rough area", true),
-    Promise("Use Google Play Services for alerts", "Your Google location settings apply", true),
+)
+
+private data class Connection(val to: String, val why: String, val sees: String)
+
+private val connections = listOf(
+    Connection(
+        "GitHub",
+        "Downloads the shops near you, and new versions of the app.",
+        "Sees: which part of the country you're in",
+    ),
+    Connection(
+        "OpenStreetMap",
+        "Downloads the map at the top of your lists.",
+        "Sees: which streets are on your map",
+    ),
+    Connection(
+        "Google",
+        "Runs the alerts, and backs up your lists if Android backup is on.",
+        "Sees: your backup, and location if it's on for Google",
+    ),
 )
 
 @Composable
@@ -283,6 +299,20 @@ fun PrivacyPage(model: ListsViewModel) {
                 )
             }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+        }
+        Heading("Who it connects to")
+        Text(
+            "They all see your IP address, like any website you visit.",
+            Modifier.padding(horizontal = 24.dp),
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        connections.forEach { connection ->
+            Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 14.dp)) {
+                Text(connection.to, fontSize = 17.sp)
+                Text(connection.why, fontSize = 14.sp)
+                Text(connection.sees, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         TextButton(
             onClick = { uri.openUri("https://github.com/aaronburt/passing") },

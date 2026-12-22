@@ -61,7 +61,7 @@ class ShopData(private val dir: File) {
         val cached = if (file.exists()) file.readBytes() else null
         if (cached != null && shortHash(cached) == hash) return parseTile(cached.decodeToString())
         return try {
-            val data = download(path)
+            val data = download(BASE_URL + path)
             val shops = parseTile(data.decodeToString())
             store(file, data)
             shops
@@ -77,7 +77,7 @@ class ShopData(private val dir: File) {
         val fresh = file.exists() && System.currentTimeMillis() - file.lastModified() < DAY_MS
         if (fresh) return file.readText()
         return try {
-            val data = download(path)
+            val data = download(BASE_URL + path)
             check(data.decodeToString()) // never replace good data with a bad download
             store(file, data)
             data.decodeToString()
@@ -85,23 +85,26 @@ class ShopData(private val dir: File) {
             if (file.exists()) file.readText() else throw IOException(e)
         }
     }
+}
 
-    private fun download(path: String): ByteArray {
-        val connection = URL(BASE_URL + path).openConnection() as HttpURLConnection
-        connection.connectTimeout = 10_000
-        connection.readTimeout = 20_000
-        try {
-            if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-            return connection.inputStream.use { it.readBytes() }
-        } finally {
-            connection.disconnect()
-        }
+/** Blocks. */
+fun download(url: String, userAgent: String? = null): ByteArray {
+    val connection = URL(url).openConnection() as HttpURLConnection
+    connection.connectTimeout = 10_000
+    connection.readTimeout = 20_000
+    if (userAgent != null) connection.setRequestProperty("User-Agent", userAgent)
+    try {
+        if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
+        return connection.inputStream.use { it.readBytes() }
+    } finally {
+        connection.disconnect()
     }
+}
 
-    private fun store(file: File, data: ByteArray) {
-        file.parentFile?.mkdirs()
-        val temp = File.createTempFile("download", null, file.parentFile)
-        temp.writeBytes(data)
-        if (!temp.renameTo(file)) temp.delete()
-    }
+/** Never leaves half a file behind. */
+fun store(file: File, data: ByteArray) {
+    file.parentFile?.mkdirs()
+    val temp = File.createTempFile("download", null, file.parentFile)
+    temp.writeBytes(data)
+    if (!temp.renameTo(file)) temp.delete()
 }

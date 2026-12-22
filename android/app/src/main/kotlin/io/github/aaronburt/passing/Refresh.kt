@@ -13,7 +13,10 @@ import androidx.work.workDataOf
 import java.io.File
 import java.io.IOException
 
-data class Refreshed(val distances: Map<String, Double>, val complete: Boolean)
+/** The nearest shop of each chain, and how far it is in metres. */
+class Refreshed(val nearest: Map<String, Shop>, lat: Double, lon: Double, val complete: Boolean) {
+    val distances = nearest.mapValues { (_, shop) -> metresBetween(lat, lon, shop.lat, shop.lon) }
+}
 
 private val lock = Any()
 
@@ -24,7 +27,7 @@ fun refresh(context: Context, lat: Double, lon: Double): Refreshed = synchronize
     val yours = MyShopStore.load(context).map { it.toShop() }
     if (wanted.isEmpty()) {
         if (context.hasBackgroundLocation()) Geofences.clear(context)
-        return@synchronized Refreshed(nearestByBrand(yours, lat, lon), true)
+        return@synchronized Refreshed(nearestByBrand(yours, lat, lon), lat, lon, true)
     }
     val mine = yours.filter { it.brand in wanted }
     // Your own shops need no download.
@@ -36,7 +39,7 @@ fun refresh(context: Context, lat: Double, lon: Double): Refreshed = synchronize
         } catch (e: IOException) {
             if (mine.isEmpty()) throw e
             // Still say how far your own shops are, and leave the working geofences alone.
-            return@synchronized Refreshed(nearestByBrand(yours, lat, lon), false)
+            return@synchronized Refreshed(nearestByBrand(yours, lat, lon), lat, lon, false)
         }
     }
     val shops = data.shops.filter { it.brand in wanted } + mine
@@ -44,7 +47,7 @@ fun refresh(context: Context, lat: Double, lon: Double): Refreshed = synchronize
     if (context.hasBackgroundLocation()) {
         Geofences.replace(context, lat, lon, planFences(shops, lat, lon))
     }
-    Refreshed(nearestByBrand(shops + yours, lat, lon), data.complete)
+    Refreshed(nearestByBrand(shops + yours, lat, lon), lat, lon, data.complete)
 }
 
 /** The same job in the background: after you've moved, or the phone restarted. */
