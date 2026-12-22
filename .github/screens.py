@@ -181,6 +181,7 @@ tap("Wallpaper colours")
 
 tap("New list")
 find("Tesco", 40)
+both("picker")
 tap("Boots")
 fill(["Toothpaste"])
 tap("New list")
