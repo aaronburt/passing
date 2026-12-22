@@ -4,6 +4,8 @@ import math
 import os
 import re
 import subprocess
+import base64
+import threading
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -100,6 +102,20 @@ def restart():
     start()
 
 
+spot = []
+
+
+def feed():
+    while True:
+        if spot:
+            adb("emu", "geo", "fix", *spot)
+        time.sleep(1)
+
+
+def stand_at(lat, lon):
+    spot[:] = [str(lon), str(lat)]
+
+
 def a_tesco():
     base = "https://aaronburt.github.io/passing/v1/"
     zoom = json.load(urllib.request.urlopen(base + "index.json"))["zoom"]
@@ -121,7 +137,8 @@ shot("01-welcome")
 
 for permission in ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "POST_NOTIFICATIONS"]:
     adb("shell", "pm", "grant", APP, f"android.permission.{permission}")
-adb("emu", "geo", "fix", str(shop["lon"] + 0.01), str(shop["lat"]))
+threading.Thread(target=feed, daemon=True).start()
+stand_at(shop["lat"], shop["lon"] + 0.01)
 restart()
 shot("02-empty")
 
@@ -140,10 +157,10 @@ shot("05-ticked")
 tap("Remove Washing up liquid")
 shot("06-removed")
 
-for _ in range(3):
-    adb("emu", "geo", "fix", str(shop["lon"]), str(shop["lat"]))
-    time.sleep(3)
+stand_at(shop["lat"], shop["lon"])
+time.sleep(5)
 restart()
+find("You're here", 40)
 shot("07-near")
 adb("shell", "cmd", "statusbar", "expand-notifications")
 shot("08-notification")
@@ -155,7 +172,7 @@ if tap("Shop name"):
     type_text("Village Butcher")
     hide_keyboard()
 tap("Use my current location")
-find("Location saved", 30)
+find("Location saved", 45)
 shot("09-add-shop")
 tap("Save shop")
 shot("10-own-shop-list")
@@ -194,5 +211,18 @@ with open("screens/log.txt", "w") as f:
     f.write("\n".join(problems) + "\n\n" + crash)
 print("PROBLEMS", problems)
 print(crash[-6000:])
+
+# Small copies in the log, for looking at without downloading the artifact.
+subprocess.run(["pip", "install", "-q", "pillow"], check=True)
+import io
+from PIL import Image
+
+for name in sorted(os.listdir("screens")):
+    if name.endswith(".png"):
+        image = Image.open(f"screens/{name}").convert("RGB")
+        image = image.resize((360, image.height * 360 // image.width))
+        out = io.BytesIO()
+        image.save(out, "JPEG", quality=70)
+        print("IMG", name[:-4], base64.b64encode(out.getvalue()).decode())
 if "FATAL EXCEPTION" in crash:
     raise SystemExit("the app crashed")
