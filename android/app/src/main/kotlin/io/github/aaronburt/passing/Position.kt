@@ -21,11 +21,11 @@ fun Context.hasPreciseLocation() = has(Manifest.permission.ACCESS_FINE_LOCATION)
 fun Context.hasBackgroundLocation() = has(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
 
 /**
- * Where the phone is, using plain Android. Blocks, so keep it off the main thread. [precise] is
- * for saving a shop: it asks for the best fix there is, and never settles for an old one.
+ * Where the phone is, using plain Android. Blocks, so keep it off the main thread. [precise] asks
+ * for the best fix there is, for when someone is looking. Without [orLast] an old fix won't do.
  */
 @SuppressLint("MissingPermission")
-fun currentLocation(context: Context, precise: Boolean = false): Location? {
+fun currentLocation(context: Context, precise: Boolean = false, orLast: Boolean = true): Location? {
     if (!context.hasPreciseLocation()) return null
     val manager = context.getSystemService(LocationManager::class.java)
     val provider = when {
@@ -48,6 +48,6 @@ fun currentLocation(context: Context, precise: Boolean = false): Location? {
     } else {
         manager.getCurrentLocation(provider, cancel, direct, found)
     }
-    if (!done.await(if (precise) 30 else 15, TimeUnit.SECONDS)) cancel.cancel()
-    return result ?: if (precise) null else manager.getLastKnownLocation(provider)
+    if (!done.await(if (orLast) 15 else 30, TimeUnit.SECONDS)) cancel.cancel()
+    return result ?: if (orLast) manager.getLastKnownLocation(provider) else null
 }

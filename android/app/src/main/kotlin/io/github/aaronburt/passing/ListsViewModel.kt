@@ -106,7 +106,7 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
         }
         io.execute {
             val result = runCatching {
-                currentLocation(context)?.let { refresh(context, it.latitude, it.longitude) }
+                currentLocation(context, precise = true)?.let { refresh(context, it.latitude, it.longitude) }
             }
             main.post {
                 result.onSuccess { found ->
@@ -204,7 +204,7 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
         finding = true
         val context = getApplication<Application>()
         io.execute {
-            val result = runCatching { currentLocation(context, precise = true) }.getOrNull()
+            val result = runCatching { currentLocation(context, precise = true, orLast = false) }.getOrNull()
             main.post {
                 here = result
                 finding = false
