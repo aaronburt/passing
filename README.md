@@ -30,7 +30,7 @@ are both `tesco`; edit `shopdata/brands.json` to group other names.
 
 ## Build locally
 
-    shopdata/build.sh cheshire-latest.osm.pbf site
+    shopdata/build.sh united-kingdom-latest.osm.pbf site
 
 Needs `osmium-tool` and Go.
 
