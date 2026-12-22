@@ -68,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -214,16 +215,19 @@ private fun BottomBar(page: Page, go: (Page?) -> Unit) {
 @Composable
 private fun Lists(model: ListsViewModel, top: Dp) {
     val state = rememberLazyListState()
+    val camera = rememberMapCamera()
+    val density = LocalDensity.current
     // The whole window, so the map stays put when the keyboard opens.
-    val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val window = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
     val panelTop = window * 0.4f
     // No room is kept for a map that isn't coming.
     val map = LocalContext.current.hasPreciseLocation() && (model.position != null || model.problem == null)
     // The gap above the first list, less the space between rows.
     val gap = if (map) panelTop + 2.dp - top else 6.dp
     if (map) {
-        val far = with(LocalDensity.current) { (gap + 10.dp).toPx() }
+        val far = with(density) { (gap + 10.dp).toPx() }
         MapBackdrop(
+            camera,
             model.position,
             // Furthest first, so the closest is on top.
             sortByDistance(model.lists, model.distances.orEmpty()).reversed()
@@ -243,8 +247,20 @@ private fun Lists(model: ListsViewModel, top: Dp) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Box(Modifier.fillMaxWidth().height(gap)) {
-                if (map) MapCredit(Modifier.align(Alignment.TopEnd).padding(top = 8.dp))
+            val touches = if (!map) {
+                Modifier
+            } else {
+                Modifier.movesMap(camera, model.position) { touch ->
+                    // This row has moved up with the lists, and the map by half as much.
+                    touch + with(density) { Offset(12.dp.toPx(), top.toPx()) } -
+                        Offset(0f, state.firstVisibleItemScrollOffset / 2f)
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(gap).then(touches)) {
+                if (map) {
+                    MapCredit(Modifier.align(Alignment.TopEnd).padding(top = 8.dp))
+                    BackToYou(camera, Modifier.align(Alignment.BottomEnd).padding(bottom = 10.dp))
+                }
             }
         }
         val note = model.problem ?: "Add a list to get started".takeIf { model.lists.isEmpty() }
