@@ -3,6 +3,7 @@
 An Android app that brings up the right shopping list when you are near that shop.
 No server and no Google Maps: shop locations come from OpenStreetMap.
 
+- `android/` is the app
 - `shopdata/` turns an OpenStreetMap extract into small JSON tiles
 - `.github/workflows/shops.yml` does that weekly and publishes to GitHub Pages
 
@@ -33,6 +34,16 @@ are both `tesco`; edit `shopdata/brands.json` to group other names.
     shopdata/build.sh united-kingdom-latest.osm.pbf site
 
 Needs `osmium-tool` and Go.
+
+## The app
+
+Android 11 or newer. Each push that touches `android/` builds an APK: open the run under
+**Actions > Build Android app** and download `passing.apk`.
+
+These are debug builds, each signed with a fresh key, so uninstall the old one before
+installing a newer one. That also clears your lists.
+
+Google Play Services is used only for geofencing (`Geofences.kt`).
 
 ## Licence
 
