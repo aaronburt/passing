@@ -202,7 +202,11 @@ fun MapBackdrop(
             val metres = here?.let { metresBetween(it.latitude, it.longitude, shop.lat, shop.lon) }
             Marker(
                 measurer.measure(shop.name, TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium)),
-                measurer.measure(distanceLabel(metres), TextStyle(fontSize = 12.sp)),
+                // You can drag the map off a shop you're standing in; "0 m away" would read oddly.
+                measurer.measure(
+                    if (metres != null && metres <= NEAR_METRES) "Closest" else distanceLabel(metres),
+                    TextStyle(fontSize = 12.sp),
+                ),
                 onScreen(spotOf(shop.lat, shop.lon)),
             )
         }
@@ -259,9 +263,10 @@ fun MapBackdrop(
                                 drawPin(label, at.copy(y = at.y - lift), colors.primary, colors.onPrimary)
                             }
                             if (marker != null) {
-                                // Clear of the credit above and the button below.
+                                // Clear of the credit above, and of the button below when there is one.
                                 val edge = 10.dp.toPx()
-                                val room = Rect(edge, top.toPx() + 46.dp.toPx(), area.width - edge, panel - 56.dp.toPx())
+                                val below = if (camera.moved) 56.dp.toPx() else edge
+                                val room = Rect(edge, top.toPx() + 46.dp.toPx(), area.width - edge, panel - below)
                                 drawMarker(marker, middle, room, colors.primary, colors.onPrimary)
                             }
                         }
